@@ -25,11 +25,10 @@ Piste d'exploration :
     ``explorer.table_info("<nom_table>")`` pour relever les colonnes exactes.
 """
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, SQLModel, Relationship
 
 # TODO: Importer `Relationship` depuis `sqlmodel` dès que vous ajoutez des liens
 #       entre vos tables (`from sqlmodel import Field, Relationship, SQLModel`).
-
 
 # ---------------------------------------------------------------------------
 # Exemple de départ (1/9) : table sans clé primaire mappée sur `rowid`
@@ -60,8 +59,9 @@ class CrimeSceneReport(SQLModel, table=True):
 # 2. `Income` (`__tablename__ = "income"`)
 #    - Attention : la clé primaire `ssn` est une chaîne (`str = Field(primary_key=True)`).
 #    - Relation inverse : `persons: list["Person"] = Relationship(back_populates="income")`.
-
-
+persons: list["Person"] = Relationship(back_populates="license")
+license: "DriversLicense | None" = Relationship(back_populates="persons")
+persons: list["Person"] = Relationship(back_populates="income")
 # ---------------------------------------------------------------------------
 # TODO (4/9) : Table centrale `Person` (`__tablename__ = "person"`)
 # ---------------------------------------------------------------------------

@@ -19,6 +19,10 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy.engine import Engine
 from sqlalchemy.sql.base import Executable
+import sqlite3
+from sqlmodel import Field, Session, SQLModel, create_engine, select
+from contextlib import closing
+from sqlalchemy import inspect
 
 # TODO: Importer `sqlite3`, `contextlib.closing`, `sqlalchemy.inspect` et
 #       `sqlmodel.create_engine` lorsque vous implémenterez les méthodes ci-dessous.
@@ -50,18 +54,24 @@ class MurderMysteryExplorer:
         """Retourne un ``Engine`` SQLModel configuré en lecture seule."""
         # TODO: Appeler `create_engine(self.sqlmodel_url, connect_args={"uri": True})`.
         # Question : Que se passe-t-il si on omet `connect_args={"uri": True}` ?
+        engine_mem = create_engine(self.sqlmodel_url, connect_args={"uri": True})
         raise NotImplementedError("TODO: implémenter `get_engine`")
 
     def query_df(self, statement: Executable) -> pd.DataFrame:
         """Exécute un statement ``SQLModel`` (``select(...)``) et retourne un ``DataFrame``."""
         # TODO: Ouvrir une connexion via `with self.get_engine().connect() as conn:`,
         #       puis retourner `pd.read_sql_query(statement, conn)`.
+        with self.get_engine().connect() as conn:
+            return pd.read_sql_query(statement, conn)
         raise NotImplementedError("TODO: implémenter `query_df`")
 
     def list_tables(self) -> list[str]:
         """Liste les tables métier de la base (hors tables internes ``sqlite_%``)."""
         # TODO: Utiliser `inspect(self.get_engine()).get_table_names()`,
         #       filtrer `not name.startswith("sqlite_")` et trier la liste.
+        tables = inspect(self.get_engine()).get_table_names()
+        return sorted(name for name in tables if not name.startswith("sqlite_"))
+
         raise NotImplementedError("TODO: implémenter `list_tables`")
 
     def table_info(self, table_name: str) -> pd.DataFrame:
@@ -69,6 +79,20 @@ class MurderMysteryExplorer:
         # TODO: Vérifier `if table_name not in self.list_tables(): raise ValueError(...)`,
         #       puis lire `inspect(self.get_engine()).get_columns(table_name)` et
         #       construire un `DataFrame` (`name`, `type`, `nullable`, `primary_key`).
+        if table_name not in self.list_tables():
+            raise ValueError()
+        columns = inspect(self.get_engine()).get_columns(table_name)
+
+        return pd.DataFrame([
+            {
+                "name": column["name"],
+                "type": column["type"],
+                "nullable": column["nullable"],
+                "primary_key": column.get("primary_key", False),
+            }
+            for column in columns
+        ])
+        
         raise NotImplementedError("TODO: implémenter `table_info`")
 
 
@@ -89,4 +113,20 @@ def check_solution(
     # 3. Cloner avec `src_conn.backup(mem_conn)`.
     # 4. Exécuter `INSERT INTO solution (user, value) VALUES (1, ?)` avec `(suspect_name,)`.
     # 5. Lire et retourner le message résultant dans `SELECT value FROM solution`.
-    raise NotImplementedError("TODO: implémenter `check_solution`")
+    resolved_db_path = Path(db_path).resolve()
+    if not resolved_db_path.is_file():
+        raise FileNotFoundError(f"Base SQLite introuvable : {resolved_db_path}")
+    with closing(
+        sqlite3.connect(f"{resolved_db_path.as_uri()}?mode=ro", uri=True)
+    ) as src_conn, closing(sqlite3.connect(":memory:")) as mem_conn:
+        src_conn.backup(mem_conn)   
+        mem_conn.execute(
+            "INSERT INTO solution (user, value) VALUES (1, ?)",
+        (suspect_name,),
+    )
+        row = mem_conn.execute("SELECT value FROM solution").fetchone()
+    if row is None:
+        raise RuntimeError("Aucun résultat dans la table solution")
+
+    return row[0]
+raise NotImplementedError("TODO: implémenter `check_solution`")

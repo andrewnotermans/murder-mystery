@@ -12,6 +12,8 @@ Lancement :
 import sqlite3
 import sys
 from pathlib import Path
+from sqlmodel import Session, SQLModel, StaticPool, create_engine
+from students.utils import DEFAULT_DB_PATH, MurderMysteryExplorer, check_solution
 
 import pytest
 
@@ -73,7 +75,28 @@ def test_sqlmodel_in_memory_relationships() -> None:
     # 3. Insérer des données fictives cohérentes pour les 9 tables et commit.
     # 4. Relire `Person` avec `selectinload(...)` sur les relations 1-N et vérifier
     #    vos relations 0..1 (`| None`) ainsi que le mapping `rowid`.
+    engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+    )
+    SQLModel.metadata.create_all(engine)
     pytest.skip("TODO: implémenter `test_sqlmodel_in_memory_relationships`")
+
+    with Session(engine) as session:
+        session.add_all([...])
+        session.commit()
+
+    with Session(engine) as session:
+        statement = (
+            select(Person)
+            .where(Person.id == 1)
+            .options(
+                selectinload(Person.addresses),
+                selectinload(Person.vehicles),
+            )
+        )
+        person = session.exec(statement).one()
 
 
 def test_explorer_read_only_and_allowlist(mini_db_path: Path) -> None:
